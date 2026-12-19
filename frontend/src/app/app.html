@@ -1,0 +1,72 @@
+<div class="contenedor">
+  <!-- VISTA LOGIN -->
+  @if (!usuarioLogueado) {
+    <div class="card login-box">
+      <h2>SaaS Perfumería</h2>
+      <p>Inicia sesión para gestionar tus metas y proyecciones.</p>
+
+      @if (errorMsg) {
+        <div class="alerta">{{ errorMsg }}</div>
+      }
+
+      <label>Correo</label>
+      <input type="email" [(ngModel)]="email" placeholder="jorge@test.com" />
+
+      <label>Contraseña</label>
+      <input type="password" [(ngModel)]="password" placeholder="••••••" />
+
+      <button (click)="iniciarSesion()">Entrar</button>
+    </div>
+  } @else {
+    <!-- VISTA DASHBOARD -->
+    <header class="topbar">
+      <div>
+        <h2>Panel de Metas y Recálculo</h2>
+        <small>Fecha de evaluación:</small>
+        <input type="date" [(ngModel)]="fechaSeleccionada" (change)="cargarDashboard()" />
+      </div>
+      <button class="btn-sec" (click)="cerrarSesion()">Salir</button>
+    </header>
+
+    @if (errorMsg) {
+      <div class="alerta">{{ errorMsg }}</div>
+    }
+
+    <!-- TARJETAS POR MARCA -->
+    <div class="grid-marcas">
+      @for (m of marcas; track m.marcaId) {
+        <div class="card marca-card" [style.borderTopColor]="m.colorHex">
+          <div class="marca-header">
+            <h3>{{ m.nombre }}</h3>
+            <span class="badge">{{ m.porcentajeProyectado }}% proy.</span>
+          </div>
+
+          <div class="metricas">
+            <div><small>Meta Mensual:</small> <strong>${{ m.metaMensual | number:'1.0-0' }}</strong></div>
+            <div><small>Acumulado:</small> <strong>${{ m.vendidoTotalAcumulado | number:'1.0-0' }}</strong></div>
+            <div><small>Cuota Hoy:</small> <strong class="azul">${{ m.cuotaSugeridaHoy | number:'1.0-0' }}</strong></div>
+            <div><small>Cuota Mañana:</small> <strong class="verde">${{ m.cuotaRecalibradaManana | number:'1.0-0' }}</strong></div>
+          </div>
+
+          <div class="ingreso-venta">
+            <input type="number" [(ngModel)]="montosInput[m.marcaId]" placeholder="Venta de hoy" />
+            <button (click)="guardarVenta(m.marcaId)">Guardar</button>
+          </div>
+
+          <button class="btn-link" (click)="seleccionarMarcaGrafico(m)">
+            Ver curva de proyección
+          </button>
+        </div>
+      }
+    </div>
+
+    <!-- GRÁFICO DE PROYECCIÓN -->
+    @if (marcaSeleccionada) {
+      <div class="card grafico-card">
+        <h3>Curva Real vs. Ideal — {{ marcaSeleccionada.nombre }}</h3>
+        <p>Proyección de cierre mensual: <strong>${{ marcaSeleccionada.proyeccionCierre | number:'1.0-0' }}</strong></p>
+        <canvas #graficoCanvas></canvas>
+      </div>
+    }
+  }
+</div>
