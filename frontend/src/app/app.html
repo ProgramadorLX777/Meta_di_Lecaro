@@ -1,72 +1,364 @@
-<div class="contenedor">
-  <!-- VISTA LOGIN -->
+<div class="pagina">
   @if (!usuarioLogueado) {
-    <div class="card login-box">
-      <h2>SaaS Perfumería</h2>
-      <p>Inicia sesión para gestionar tus metas y proyecciones.</p>
+    <form class="login-card" (ngSubmit)="iniciarSesion()" novalidate autocomplete="on">
+      <div class="subtitulo-top">PERFUMERÍA · SAAS</div>
+      <h1>Meta Counter</h1>
+      <p class="texto-suave">Inicia sesión para registrar tus ventas y ver tus metas recalibradas.</p>
+
+      @if (errorMsg) {
+        <div class="alerta" role="alert">{{ errorMsg }}</div>
+      }
+      @if (mensajeOk) {
+        <div class="alerta-ok" role="status">{{ mensajeOk }}</div>
+      }
+
+      <label for="login-email">Correo</label>
+      <input
+        id="login-email"
+        type="email"
+        name="email"
+        [(ngModel)]="email"
+        (input)="email = limitarTexto($event, 100)"
+        placeholder="tu.correo@empresa.com"
+        maxlength="100"
+        autocomplete="email"
+        [disabled]="iniciandoSesion"
+        required
+      />
+
+      <label for="login-password">Contraseña</label>
+      <input
+        id="login-password"
+        type="password"
+        name="password"
+        [(ngModel)]="password"
+        (input)="password = limitarTexto($event, 128)"
+        placeholder="••••••"
+        maxlength="128"
+        autocomplete="current-password"
+        [disabled]="iniciandoSesion"
+        required
+      />
+
+      <button type="submit" class="btn-burdeo btn-flex" [disabled]="iniciandoSesion">
+        @if (iniciandoSesion) {
+          <span class="spinner"></span>
+          <span>Iniciando sesión...</span>
+        } @else {
+          <span>Entrar</span>
+        }
+      </button>
+
+      <button type="button" class="btn-link" [disabled]="recuperandoPassword" (click)="recuperarContrasena()">
+        {{ recuperandoPassword ? 'Enviando correo...' : '¿Olvidaste tu contraseña?' }}
+      </button>
+    </form>
+  } @else {
+    <header class="header">
+      <div>
+        <div class="subtitulo-top">{{ subtituloHeader }}</div>
+        <h1>Meta Counter {{ nombreMesActual }}</h1>
+        <p class="texto-suave">Hoy es {{ fechaFormateadaTexto }} · quedan {{ diasRestantes }} días</p>
+      </div>
+      <div class="header-acciones">
+        @if (esAdmin) {
+          <button class="btn-config" (click)="abrirAdmin()">Usuarios</button>
+        }
+        <button class="btn-config" (click)="abrirConfiguracion()">Configurar mes</button>
+        <button class="btn-salir" (click)="cerrarSesion()">Salir</button>
+      </div>
+    </header>
+
+    <hr class="divisor-header" />
+
+    <main class="contenido">
+      @if (cargando) {
+        <div class="cargando-bar">
+          <span class="spinner oscuro"></span>
+          <span>Cargando marcas y metas...</span>
+        </div>
+      }
 
       @if (errorMsg) {
         <div class="alerta">{{ errorMsg }}</div>
       }
+      @if (mensajeOk) {
+        <div class="alerta-ok">{{ mensajeOk }}</div>
+      }
 
-      <label>Correo</label>
-      <input type="email" [(ngModel)]="email" placeholder="jorge@test.com" />
+      @if (!cargando && marcas.length === 0) {
+        <div class="panel-dia vacio">
+          <h2>Sin marcas asignadas</h2>
+          <p class="texto-suave">
+            Tu usuario no tiene marcas permitidas en este momento. Solicita al administrador que te asigne acceso.
+          </p>
+        </div>
+      } @else {
+        <!-- TARJETA DÍA DE VENTA -->
+        <section class="panel-dia">
+          <div class="panel-top">
+            <h2>Día de venta</h2>
+            <div class="panel-controles">
+              <input type="date" class="input-fecha" [(ngModel)]="fechaSeleccionada" (change)="cargarDashboard()" />
+              <span class="badge-estado" [class.con-ventas]="totalVendidoHoy > 0">
+                {{ totalVendidoHoy > 0 ? 'Ventas registradas' : 'Sin ventas aún' }}
+              </span>
+            </div>
+          </div>
 
-      <label>Contraseña</label>
-      <input type="password" [(ngModel)]="password" placeholder="••••••" />
+          <div class="lista-marcas">
+            @for (m of marcas; track m.marcaId) {
+              <div class="fila-marca">
+                <div>
+                  <div class="nombre-marca">{{ m.nombre }}</div>
+                  <div class="meta-marca">
+                    Meta del día: <strong>${{ m.cuotaSugeridaHoy | number:'1.0-0' }}</strong>
+                  </div>
+                </div>
+                <input
+                  type="number"
+                  class="input-monto"
+                  min="0"
+                  max="9999999999"
+                  [(ngModel)]="montosInput[m.marcaId]"
+                  placeholder="0"
+                />
+              </div>
+            }
+          </div>
 
-      <button (click)="iniciarSesion()">Entrar</button>
-    </div>
-  } @else {
-    <!-- VISTA DASHBOARD -->
-    <header class="topbar">
-      <div>
-        <h2>Panel de Metas y Recálculo</h2>
-        <small>Fecha de evaluación:</small>
-        <input type="date" [(ngModel)]="fechaSeleccionada" (change)="cargarDashboard()" />
+          <div class="total-row">
+            <span>Total del día</span>
+            <strong class="total-monto">${{ totalMetaHoy | number:'1.0-0' }}</strong>
+          </div>
+
+          <button class="btn-burdeo" [disabled]="guardando" (click)="guardarTodasLasVentas()">
+            {{ guardando ? 'Guardando...' : 'Guardar ventas del día' }}
+          </button>
+        </section>
+
+        <!-- HISTORIAL DEL MES -->
+        <section class="historial-box">
+          <button class="historial-toggle" (click)="mostrarHistorial = !mostrarHistorial">
+            <span>{{ mostrarHistorial ? '▾' : '▸' }} Historial del mes</span>
+          </button>
+
+          @if (mostrarHistorial) {
+            <table class="tabla-historial">
+              <thead>
+                <tr>
+                  <th>Día</th>
+                  <th>Meta</th>
+                  <th>Vendido</th>
+                  <th class="der">Cumpl.</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (h of historialMes; track h.fecha) {
+                  <tr>
+                    <td>{{ h.dia }}</td>
+                    <td>${{ h.meta | number:'1.0-0' }}</td>
+                    <td>${{ h.vendido | number:'1.0-0' }}</td>
+                    <td class="der">
+                      <span class="pill-cumpl" [class.alto]="h.cumplimiento >= 80">
+                        {{ h.cumplimiento }}%
+                      </span>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </section>
+
+        <!-- GRÁFICO DE PROYECCIÓN -->
+        @if (marcaSeleccionada) {
+          <section class="panel-grafico">
+            <div class="grafico-header">
+              <h3>Curva Real vs. Ideal — {{ marcaSeleccionada.nombre }}</h3>
+              @if (marcas.length > 1) {
+                <div class="tabs-marcas">
+                  @for (m of marcas; track m.marcaId) {
+                    <button
+                      class="tab-btn"
+                      [class.activo]="marcaSeleccionada.marcaId === m.marcaId"
+                      (click)="seleccionarMarcaGrafico(m)"
+                    >
+                      {{ m.nombre }}
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+            <canvas #graficoCanvas></canvas>
+          </section>
+        }
+      }
+    </main>
+  }
+
+  <!-- MODAL CONFIGURAR MES -->
+  @if (mostrarConfig) {
+    <div class="modal-backdrop" (click)="cerrarConfiguracion()">
+      <div class="modal-card" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <div class="subtitulo-top">CONFIGURACIÓN</div>
+            <h2>Metas y Calendario — {{ nombreMesActual }}</h2>
+          </div>
+          <button class="btn-salir" (click)="cerrarConfiguracion()">Cerrar</button>
+        </div>
+
+        @if (cargandoConfig) {
+          <div class="cargando-bar">
+            <span class="spinner oscuro"></span>
+            <span>Cargando configuración...</span>
+          </div>
+        } @else {
+          <div class="modal-seccion">
+            <h3>Metas mensuales por marca</h3>
+            @for (m of configMetas; track m.marcaId) {
+              <div class="fila-marca">
+                <span class="nombre-marca">{{ m.nombre }}</span>
+                <input
+                  type="number"
+                  class="input-monto"
+                  min="0"
+                  max="9999999999"
+                  [(ngModel)]="m.montoObjetivo"
+                  placeholder="0"
+                />
+              </div>
+            }
+          </div>
+
+          <div class="modal-seccion">
+            <h3>Días laborables del mes</h3>
+            <p class="texto-suave">Haz clic en un día para marcarlo como libre o laborable.</p>
+            <div class="grid-dias">
+              @for (d of diasDelMes; track d.fecha) {
+                <button
+                  type="button"
+                  class="dia-btn"
+                  [class.activo]="d.activo"
+                  (click)="alternarDia(d)"
+                >
+                  {{ d.dia }}
+                </button>
+              }
+            </div>
+          </div>
+
+          <button class="btn-burdeo" [disabled]="guardandoConfig" (click)="guardarConfiguracion()">
+            {{ guardandoConfig ? 'Guardando...' : 'Guardar configuración' }}
+          </button>
+        }
       </div>
-      <button class="btn-sec" (click)="cerrarSesion()">Salir</button>
-    </header>
+    </div>
+  }
 
-    @if (errorMsg) {
-      <div class="alerta">{{ errorMsg }}</div>
-    }
+  <!-- MODAL PANEL ADMIN (USUARIOS) -->
+  @if (mostrarAdmin) {
+    <div class="modal-backdrop" (click)="cerrarAdmin()">
+      <div class="modal-card modal-ancho" (click)="$event.stopPropagation()">
+        <div class="modal-header">
+          <div>
+            <div class="subtitulo-top">ADMINISTRACIÓN</div>
+            <h2>Usuarios y Marcas Permitidas</h2>
+          </div>
+          <button class="btn-salir" (click)="cerrarAdmin()">Cerrar</button>
+        </div>
 
-    <!-- TARJETAS POR MARCA -->
-    <div class="grid-marcas">
-      @for (m of marcas; track m.marcaId) {
-        <div class="card marca-card" [style.borderTopColor]="m.colorHex">
-          <div class="marca-header">
-            <h3>{{ m.nombre }}</h3>
-            <span class="badge">{{ m.porcentajeProyectado }}% proy.</span>
+        @if (errorMsg) {
+          <div class="alerta" role="alert">{{ errorMsg }}</div>
+        }
+        @if (mensajeOk) {
+          <div class="alerta-ok" role="status">{{ mensajeOk }}</div>
+        }
+
+        <div class="modal-seccion">
+          <h3>Crear nuevo consultor</h3>
+          <div class="form-grid">
+            <input
+              type="text"
+              class="input-campo"
+              [(ngModel)]="nuevoUsuario.nombre"
+              placeholder="Nombre completo"
+              maxlength="80"
+            />
+            <input
+              type="email"
+              class="input-campo"
+              [(ngModel)]="nuevoUsuario.email"
+              placeholder="correo@empresa.com"
+              maxlength="100"
+            />
+            <input
+              type="password"
+              class="input-campo"
+              [(ngModel)]="nuevoUsuario.password"
+              placeholder="Contraseña (mín. 6)"
+              maxlength="128"
+            />
+            <select class="input-campo" [(ngModel)]="nuevoUsuario.rol">
+              <option value="vendedor">Consultor (vendedor)</option>
+              <option value="admin_tenant">Administrador</option>
+            </select>
           </div>
 
-          <div class="metricas">
-            <div><small>Meta Mensual:</small> <strong>${{ m.metaMensual | number:'1.0-0' }}</strong></div>
-            <div><small>Acumulado:</small> <strong>${{ m.vendidoTotalAcumulado | number:'1.0-0' }}</strong></div>
-            <div><small>Cuota Hoy:</small> <strong class="azul">${{ m.cuotaSugeridaHoy | number:'1.0-0' }}</strong></div>
-            <div><small>Cuota Mañana:</small> <strong class="verde">${{ m.cuotaRecalibradaManana | number:'1.0-0' }}</strong></div>
-          </div>
+          @if (nuevoUsuario.rol !== 'admin_tenant') {
+            <div class="chips-marcas">
+              @for (m of marcasAdmin; track m.marcaId) {
+                <button
+                  type="button"
+                  class="tab-btn"
+                  [class.activo]="nuevoUsuario.marcasPermitidas.includes(m.marcaId)"
+                  (click)="alternarMarcaNuevoUsuario(m.marcaId)"
+                >
+                  {{ m.nombre }}
+                </button>
+              }
+            </div>
+          }
 
-          <div class="ingreso-venta">
-            <input type="number" [(ngModel)]="montosInput[m.marcaId]" placeholder="Venta de hoy" />
-            <button (click)="guardarVenta(m.marcaId)">Guardar</button>
-          </div>
-
-          <button class="btn-link" (click)="seleccionarMarcaGrafico(m)">
-            Ver curva de proyección
+          <button class="btn-burdeo" [disabled]="creandoUsuario" (click)="crearUsuario()">
+            {{ creandoUsuario ? 'Creando...' : 'Crear usuario' }}
           </button>
         </div>
-      }
-    </div>
 
-    <!-- GRÁFICO DE PROYECCIÓN -->
-    @if (marcaSeleccionada) {
-      <div class="card grafico-card">
-        <h3>Curva Real vs. Ideal — {{ marcaSeleccionada.nombre }}</h3>
-        <p>Proyección de cierre mensual: <strong>${{ marcaSeleccionada.proyeccionCierre | number:'1.0-0' }}</strong></p>
-        <canvas #graficoCanvas></canvas>
+        <div class="modal-seccion">
+          <h3>Usuarios de tu organización</h3>
+          @if (cargandoAdmin) {
+            <div class="cargando-bar">
+              <span class="spinner oscuro"></span>
+              <span>Cargando usuarios...</span>
+            </div>
+          } @else {
+            <div class="lista-usuarios">
+              @for (u of usuariosAdmin; track u.uid) {
+                <div class="fila-marca">
+                  <div>
+                    <div class="nombre-marca">
+                      {{ u.nombre }}
+                      <span class="badge-estado">{{ u.rol }}</span>
+                    </div>
+                    <div class="meta-marca">{{ u.email }}</div>
+                  </div>
+                  <button
+                    type="button"
+                    class="tab-btn"
+                    [class.activo]="u.activo"
+                    [disabled]="u.actualizando"
+                    (click)="toggleActivoUsuario(u)"
+                  >
+                    {{ u.actualizando ? '...' : (u.activo ? 'Activo' : 'Inactivo') }}
+                  </button>
+                </div>
+              }
+            </div>
+          }
+        </div>
       </div>
-    }
+    </div>
   }
 </div>

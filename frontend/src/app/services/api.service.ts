@@ -6,6 +6,7 @@ import {
   signInWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   type User
 } from 'firebase/auth';
 import { BehaviorSubject, from, map, switchMap } from 'rxjs';
@@ -60,6 +61,74 @@ export class ApiService {
     return this.getAuthHeaders().pipe(
       switchMap((headers) =>
         this.http.post<any>(`${environment.apiUrl}/ventas`, payload, { headers })
+      )
+    );
+  }
+
+  registrarVentasLote(fecha: string, ventas: { marcaId: string; montoVendido: number }[]) {
+    return this.getAuthHeaders().pipe(
+      switchMap((headers) =>
+        this.http.post<any>(`${environment.apiUrl}/ventas/lote`, { fecha, ventas }, { headers })
+      )
+    );
+  }
+
+  obtenerConfig(anio: number, mes: number) {
+    return this.getAuthHeaders().pipe(
+      switchMap((headers) =>
+        this.http.get<any>(`${environment.apiUrl}/config?anio=${anio}&mes=${mes}`, { headers })
+      )
+    );
+  }
+
+  guardarMetasMes(anio: number, mes: number, metas: { marcaId: string; montoObjetivo: number }[]) {
+    return this.getAuthHeaders().pipe(
+      switchMap((headers) =>
+        this.http.post<any>(`${environment.apiUrl}/config/metas`, { anio, mes, metas }, { headers })
+      )
+    );
+  }
+
+  guardarCalendarioMes(anio: number, mes: number, diasLaborables: string[]) {
+    return this.getAuthHeaders().pipe(
+      switchMap((headers) =>
+        this.http.post<any>(`${environment.apiUrl}/config/calendario`, { anio, mes, diasLaborables }, { headers })
+      )
+    );
+  }
+
+  // Recuperación de contraseña
+  enviarRecuperacionPassword(email: string) {
+    return from(sendPasswordResetEmail(this.auth, email.trim()));
+  }
+
+  // Panel Admin
+  listarUsuariosAdmin() {
+    return this.getAuthHeaders().pipe(
+      switchMap((headers) =>
+        this.http.get<any>(`${environment.apiUrl}/admin/usuarios`, { headers })
+      )
+    );
+  }
+
+  crearUsuarioAdmin(payload: {
+    email: string;
+    password: string;
+    nombre: string;
+    rol: string;
+    marcasPermitidas: string[];
+  }) {
+    return this.getAuthHeaders().pipe(
+      switchMap((headers) =>
+        this.http.post<any>(`${environment.apiUrl}/admin/usuarios`, payload, { headers })
+      )
+    );
+  }
+
+  actualizarUsuarioAdmin(uid: string, payload: { activo?: boolean; marcasPermitidas?: string[] }) {
+    return this.getAuthHeaders().pipe(
+      switchMap((headers) =>
+        this.http.patch<any>(`${environment.apiUrl}/admin/usuarios/${uid}`, payload, { headers })
       )
     );
   }
