@@ -1,58 +1,85 @@
 <div class="pagina">
   @if (!usuarioLogueado) {
-    <form class="login-card" (ngSubmit)="iniciarSesion()" novalidate autocomplete="on">
-      <div class="subtitulo-top">PERFUMERÍA · SAAS</div>
-      <h1>Meta Counter</h1>
-      <p class="texto-suave">Inicia sesión para registrar tus ventas y ver tus metas recalibradas.</p>
+    @if (!tiendaSeleccionada) {
+      <section class="login-card">
+        <div class="subtitulo-top">PERFUMERÍA · SAAS</div>
+        <h1>Meta di Lecaro</h1>
+        <p class="texto-suave">Selecciona tu tienda para continuar al inicio de sesión.</p>
 
-      @if (errorMsg) {
-        <div class="alerta" role="alert">{{ errorMsg }}</div>
-      }
-      @if (mensajeOk) {
-        <div class="alerta-ok" role="status">{{ mensajeOk }}</div>
-      }
-
-      <label for="login-email">Correo</label>
-      <input
-        id="login-email"
-        type="email"
-        name="email"
-        [(ngModel)]="email"
-        (input)="email = limitarTexto($event, 100)"
-        placeholder="tu.correo@empresa.com"
-        maxlength="100"
-        autocomplete="email"
-        [disabled]="iniciandoSesion"
-        required
-      />
-
-      <label for="login-password">Contraseña</label>
-      <input
-        id="login-password"
-        type="password"
-        name="password"
-        [(ngModel)]="password"
-        (input)="password = limitarTexto($event, 128)"
-        placeholder="••••••"
-        maxlength="128"
-        autocomplete="current-password"
-        [disabled]="iniciandoSesion"
-        required
-      />
-
-      <button type="submit" class="btn-burdeo btn-flex" [disabled]="iniciandoSesion">
-        @if (iniciandoSesion) {
-          <span class="spinner"></span>
-          <span>Iniciando sesión...</span>
+        @if (cargandoTiendas) {
+          <div class="cargando-bar">
+            <span class="spinner oscuro"></span>
+            <span>Cargando tiendas...</span>
+          </div>
         } @else {
-          <span>Entrar</span>
+          <div class="grid-tiendas">
+            @for (t of tiendas; track t.id) {
+              <button type="button" class="btn-tienda" (click)="seleccionarTienda(t)">
+                {{ t.nombre }}
+              </button>
+            }
+          </div>
         }
-      </button>
+      </section>
+    } @else {
+      <form class="login-card" (ngSubmit)="iniciarSesion()" novalidate autocomplete="on">
+        <div class="subtitulo-top">{{ tiendaSeleccionada.nombre.toUpperCase() }} · PERFUMERÍA</div>
+        <h1>Meta di Lecaro</h1>
+        <p class="texto-suave">Inicia sesión para registrar tus ventas y ver tus metas recalibradas.</p>
 
-      <button type="button" class="btn-link" [disabled]="recuperandoPassword" (click)="recuperarContrasena()">
-        {{ recuperandoPassword ? 'Enviando correo...' : '¿Olvidaste tu contraseña?' }}
-      </button>
-    </form>
+        @if (errorMsg) {
+          <div class="alerta" role="alert">{{ errorMsg }}</div>
+        }
+        @if (mensajeOk) {
+          <div class="alerta-ok" role="status">{{ mensajeOk }}</div>
+        }
+
+        <label for="login-email">Correo</label>
+        <input
+          id="login-email"
+          type="email"
+          name="email"
+          [(ngModel)]="email"
+          (input)="email = limitarTexto($event, 100)"
+          placeholder="tu.correo@empresa.com"
+          maxlength="100"
+          autocomplete="email"
+          [disabled]="iniciandoSesion"
+          required
+        />
+
+        <label for="login-password">Contraseña</label>
+        <input
+          id="login-password"
+          type="password"
+          name="password"
+          [(ngModel)]="password"
+          (input)="password = limitarTexto($event, 128)"
+          placeholder="••••••"
+          maxlength="128"
+          autocomplete="current-password"
+          [disabled]="iniciandoSesion"
+          required
+        />
+
+        <button type="submit" class="btn-burdeo btn-flex" [disabled]="iniciandoSesion">
+          @if (iniciandoSesion) {
+            <span class="spinner"></span>
+            <span>Iniciando sesión...</span>
+          } @else {
+            <span>Entrar</span>
+          }
+        </button>
+
+        <button type="button" class="btn-link" [disabled]="recuperandoPassword" (click)="recuperarContrasena()">
+          {{ recuperandoPassword ? 'Enviando correo...' : '¿Olvidaste tu contraseña?' }}
+        </button>
+
+        <button type="button" class="btn-link" (click)="cambiarTienda()">
+          Cambiar tienda
+        </button>
+      </form>
+    }
   } @else {
     <header class="header">
       <div>
@@ -112,24 +139,41 @@
                 <div>
                   <div class="nombre-marca">{{ m.nombre }}</div>
                   <div class="meta-marca">
-                    Meta del día: <strong>${{ m.cuotaSugeridaHoy | number:'1.0-0' }}</strong>
+                    Meta del día: <strong>${{ formatearPesos(m.cuotaSugeridaHoy) }}</strong>
                   </div>
                 </div>
-                <input
-                  type="number"
-                  class="input-monto"
-                  min="0"
-                  max="9999999999"
-                  [(ngModel)]="montosInput[m.marcaId]"
-                  placeholder="0"
-                />
+
+                <!-- MOVIDO: Ahora el input y el faltante van apilados a la derecha -->
+                <div class="input-columna">
+                  <input
+                    type="text"
+                    inputmode="numeric"
+                    class="input-monto"
+                    [value]="montosInput[m.marcaId] || ''"
+                    (input)="onMontoInput(m.marcaId, $event)"
+                    placeholder="0"
+                  />
+                  @if (calcularFaltanteMarca(m) > 0) {
+                    <div class="meta-marca faltante-texto">
+                      Falta para la meta: <strong>${{ formatearPesos(calcularFaltanteMarca(m)) }}</strong>
+                    </div>
+                  } @else if (calcularExcedenteMarca(m) > 0) {
+                    <div class="meta-marca faltante-texto cumplido">
+                      +{{ formatearPesos(calcularExcedenteMarca(m)) }} sobre la meta
+                    </div>
+                  } @else if (m.cuotaSugeridaHoy > 0) {
+                    <div class="meta-marca faltante-texto cumplido">
+                      Meta exacta ($0)
+                    </div>
+                  }
+                </div>
               </div>
             }
           </div>
 
           <div class="total-row">
             <span>Total del día</span>
-            <strong class="total-monto">${{ totalMetaHoy | number:'1.0-0' }}</strong>
+            <strong class="total-monto">${{ formatearPesos(totalMetaHoy) }}</strong>
           </div>
 
           <button class="btn-burdeo" [disabled]="guardando" (click)="guardarTodasLasVentas()">
@@ -157,10 +201,10 @@
                 @for (h of historialMes; track h.fecha) {
                   <tr>
                     <td>{{ h.dia }}</td>
-                    <td>${{ h.meta | number:'1.0-0' }}</td>
-                    <td>${{ h.vendido | number:'1.0-0' }}</td>
+                    <td>${{ formatearPesos(h.meta) }}</td>
+                    <td>${{ formatearPesos(h.vendido) }}</td>
                     <td class="der">
-                      <span class="pill-cumpl" [class.alto]="h.cumplimiento >= 80">
+                      <span class="pill-cumpl" [class.alto]="h.cumplimiento > 90">
                         {{ h.cumplimiento }}%
                       </span>
                     </td>

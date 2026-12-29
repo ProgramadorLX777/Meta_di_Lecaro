@@ -1,10 +1,20 @@
 import { auth, db } from '../config/firebase.js';
 
+// <-- RESTAURADO: helper para validar acceso a una marca específica
 export function tieneAccesoAMarca(user, marcaId) {
-  if (!user) return false;
-  if (user.rol === 'superadmin' || user.rol === 'admin_tenant') return true;
+  if (!marcaId) return false;
+  if (user.rol === 'admin_tenant' || user.rol === 'superadmin') return true;
   const permitidas = Array.isArray(user.marcasPermitidas) ? user.marcasPermitidas : [];
   return permitidas.includes('*') || permitidas.includes(marcaId);
+}
+// <-- FIN RESTAURADO
+
+// Helper para validar acceso a una tienda específica (Falabella, Ripley, Paris)
+export function tieneAccesoATienda(user, tiendaId) {
+  if (!tiendaId) return true;
+  if (user.rol === 'admin_tenant' || user.rol === 'superadmin') return true;
+  const permitidas = Array.isArray(user.tiendasPermitidas) ? user.tiendasPermitidas : [];
+  return permitidas.includes('*') || permitidas.includes(tiendaId);
 }
 
 export const verificarAccesoSaaS = async (req, res, next) => {
@@ -35,18 +45,26 @@ export const verificarAccesoSaaS = async (req, res, next) => {
       }
     }
 
-    // Capa 2: Si el usuario no tiene el campo marcasPermitidas definido aún,
-    // los admin_tenant y superadmin ven todo su tenant; otros roles quedan en [] por seguridad.
+    // Capa 2: marcasPermitidas
     const marcasPermitidas = Array.isArray(userData.marcasPermitidas)
       ? userData.marcasPermitidas
       : userData.rol === 'admin_tenant' || userData.rol === 'superadmin'
         ? ['*']
         : [];
 
+    // <-- AGREGADO: Capa 3: tiendasPermitidas
+    const tiendasPermitidas = Array.isArray(userData.tiendasPermitidas)
+      ? userData.tiendasPermitidas
+      : userData.rol === 'admin_tenant' || userData.rol === 'superadmin'
+        ? ['*']
+        : [];
+    // <-- FIN AGREGADO
+
     req.user = {
       uid: decoded.uid,
       ...userData,
-      marcasPermitidas
+      marcasPermitidas,
+      tiendasPermitidas // <-- AGREGADO
     };
 
     next();

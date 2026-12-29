@@ -44,13 +44,26 @@ export class ApiService {
     );
   }
 
-  obtenerDashboard(fecha: string) {
+  // <-- AGREGADO: Lista pública de tiendas (Falabella, Paris, Ripley) antes del login
+  obtenerTiendas() {
+    return this.http.get<{ tiendas: { id: string; nombre: string; slug: string }[] }>(
+      `${environment.apiUrl}/tiendas`
+    );
+  }
+  // <-- FIN AGREGADO
+
+  // <-- MODIFICADO: Ahora recibe tiendaId para filtrar las marcas según la tienda elegida
+  obtenerDashboard(fecha: string, tiendaId = '') {
+    const query = tiendaId
+      ? `fecha=${fecha}&tiendaId=${encodeURIComponent(tiendaId)}`
+      : `fecha=${fecha}`;
     return this.getAuthHeaders().pipe(
       switchMap((headers) =>
-        this.http.get<any>(`${environment.apiUrl}/dashboard?fecha=${fecha}`, { headers })
+        this.http.get<any>(`${environment.apiUrl}/dashboard?${query}`, { headers })
       )
     );
   }
+  // <-- FIN MODIFICADO
 
   registrarVenta(payload: {
     marcaId: string;

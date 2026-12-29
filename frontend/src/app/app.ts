@@ -15,15 +15,22 @@ export class AppComponent {
   api = inject(ApiService);
   private cdr = inject(ChangeDetectorRef);
 
+  // Selector de Tienda
+  tiendas: { id: string; nombre: string; slug: string }[] = [];
+  tiendaSeleccionada: { id: string; nombre: string; slug: string } | null = null;
+  cargandoTiendas = false;
+
   // Login
-  email = 'consultor1.df@test.com';
+  email = '';
   password = '';
   errorMsg = '';
   iniciandoSesion = false;
+  intentosFallidos = 0;
+  bloqueadoHasta = 0;
 
   // Estado
   usuarioLogueado = false;
-  rolUsuario = ''; // <-- AGREGADO
+  rolUsuario = '';
   fechaSeleccionada = '2026-12-18';
   diasRestantes = 0;
   totalMetaHoy = 0;
@@ -32,12 +39,12 @@ export class AppComponent {
   historialMes: any[] = [];
   mostrarHistorial = true;
   marcaSeleccionada: any = null;
-  montosInput: Record<string, number> = {};
+  montosInput: Record<string, string> = {};
   cargando = false;
   guardando = false;
   mensajeOk = '';
 
-  // Recuperar contraseña <-- AGREGADO
+  // Recuperar contraseña
   recuperandoPassword = false;
 
   // Modal Configuración
@@ -47,7 +54,7 @@ export class AppComponent {
   configMetas: { marcaId: string; nombre: string; montoObjetivo: number }[] = [];
   diasDelMes: { fecha: string; dia: number; activo: boolean }[] = [];
 
-  // Modal Admin <-- AGREGADO
+  // Modal Admin
   mostrarAdmin = false;
   cargandoAdmin = false;
   creandoUsuario = false;
@@ -65,6 +72,16 @@ export class AppComponent {
   private chart?: Chart;
 
   constructor() {
+    const guardada = localStorage.getItem('tiendaSeleccionada');
+    if (guardada) {
+      try {
+        this.tiendaSeleccionada = JSON.parse(guardada);
+      } catch {
+        localStorage.removeItem('tiendaSeleccionada');
+      }
+    }
+    this.cargarTiendas();
+
     this.api.usuarioActual$.subscribe((user: any) => {
       this.usuarioLogueado = !!user;
       if (user) {
@@ -75,7 +92,7 @@ export class AppComponent {
     });
   }
 
-  get esAdmin(): boolean { // <-- AGREGADO
+  get esAdmin(): boolean {
     return this.rolUsuario === 'admin_tenant' || this.rolUsuario === 'superadmin';
   }
 
@@ -98,21 +115,18 @@ export class AppComponent {
   }
 
   get subtituloHeader(): string {
+    const tiendaNombre = this.tiendaSeleccionada?.nombre?.toUpperCase() || 'PERFUMERÍA';
     if (this.marcas.length === 1) {
-      return `FALABELLA · ${this.marcas[0].nombre.toUpperCase()}`;
+      return `${tiendaNombre} · ${this.marcas[0].nombre.toUpperCase()}`;
     }
-    return 'FALABELLA · PERFUMERÍA';
+    return `${tiendaNombre} · PERFUMERÍA`;
   }
-
-  // Control básico anti-fuerza bruta en cliente
-  intentosFallidos = 0;
-  bloqueadoHasta = 0;
 
   private sanitizarCorreo(valor: string): string {
     return valor
       .trim()
       .toLowerCase()
-      .replace(/[<>"'`\\;]/g, ''); // Elimina caracteres usados en XSS / inyección
+      .replace(/[<>"'`\\;]/g, '');
   }
 
   private mapearErrorAuth(err: any): string {
@@ -152,7 +166,6 @@ export class AppComponent {
     this.errorMsg = '';
     this.mensajeOk = '';
 
-    // 1. Sanitización y validación de correo
     const correoLimpio = this.sanitizarCorreo(this.email);
     const regexEmail = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
 
@@ -166,8 +179,6 @@ export class AppComponent {
       this.cdr.detectChanges();
       return;
     }
-
-    // 2. Validación de contraseña (NO se recorta ni altera para respetar caracteres válidos)
     if (!this.password || this.password.trim().length === 0) {
       this.errorMsg = 'Ingresa tu contraseña para continuar.';
       this.cdr.detectChanges();
@@ -186,13 +197,13 @@ export class AppComponent {
       next: () => {
         this.intentosFallidos = 0;
         this.iniciandoSesion = false;
-        this.password = ''; // Limpia la contraseña de memoria tras entrar
+        this.password = '';
         this.cdr.detectChanges();
       },
       error: (err: any) => {
         this.intentosFallidos++;
         if (this.intentosFallidos >= 5) {
-          this.bloqueadoHasta = Date.now() + 30000; // 30 segundos
+          this.bloqueadoHasta = Date.now() + 30000;
           this.intentosFallidos = 0;
           this.errorMsg = 'Demasiados intentos fallidos. Espera 30 segundos para reintentar.';
         } else {
@@ -218,9 +229,9 @@ export class AppComponent {
     this.errorMsg = '';
     this.cdr.detectChanges();
 
-    this.api.obtenerDashboard(this.fechaSeleccionada).subscribe({
+    this.api.obtenerDashboard(this.fechaSeleccionada, this.tiendaSeleccionada?.id || '').subscribe({
       next: (res: any) => {
-        this.rolUsuario = res.rol || ''; // <-- AGREGADO
+        this.rolUsuario = res.rol || '';
         this.diasRestantes = res.diasRestantes || 0;
         this.totalMetaHoy = res.totalMetaHoy || 0;
         this.totalVendidoHoy = res.totalVendidoHoy || 0;
@@ -229,7 +240,8 @@ export class AppComponent {
 
         this.montosInput = {};
         this.marcas.forEach((m) => {
-          this.montosInput[m.marcaId] = m.vendidoHoy || 0;
+          const v = Number(m.vendidoHoy || 0);
+          this.montosInput[m.marcaId] = v > 0 ? this.formatearPesos(v) : '';
         });
 
         if (this.marcas.length > 0) {
@@ -262,7 +274,7 @@ export class AppComponent {
 
     const ventas = this.marcas.map((m) => ({
       marcaId: m.marcaId,
-      montoVendido: Number(this.montosInput[m.marcaId] || 0)
+      montoVendido: this.obtenerMontoNumerico(m.marcaId) // <-- CORREGIDO
     }));
 
     this.api.registrarVentasLote(this.fechaSeleccionada, ventas).subscribe({
@@ -418,9 +430,9 @@ export class AppComponent {
     });
   }
 
-  // --- RECUPERACIÓN DE CONTRASEÑA --- <-- AGREGADO
+  // --- RECUPERACIÓN DE CONTRASEÑA ---
   recuperarContrasena() {
-    const correo = this.email.trim();
+    const correo = this.sanitizarCorreo(this.email);
     if (!correo) {
       this.errorMsg = 'Escribe tu correo primero para enviarte el enlace.';
       this.cdr.detectChanges();
@@ -438,15 +450,15 @@ export class AppComponent {
         this.recuperandoPassword = false;
         this.cdr.detectChanges();
       },
-      error: (err: any) => {
-        this.errorMsg = 'No se pudo enviar el correo: ' + (err?.message || err);
+      error: () => {
+        this.errorMsg = 'No se pudo enviar el correo. Verifica que esté bien escrito.';
         this.recuperandoPassword = false;
         this.cdr.detectChanges();
       }
     });
   }
 
-  // --- PANEL ADMIN --- <-- AGREGADO
+  // --- PANEL ADMIN ---
   abrirAdmin() {
     this.mostrarAdmin = true;
     this.cargarUsuariosAdmin();
@@ -550,5 +562,75 @@ export class AppComponent {
       input.value = input.value.slice(0, maxLargo);
     }
     return input.value;
+  }
+
+  // Selector de tiendas
+  cargarTiendas() {
+    this.cargandoTiendas = true;
+    this.api.obtenerTiendas().subscribe({
+      next: (res) => {
+        this.tiendas = res.tiendas || [];
+        this.cargandoTiendas = false;
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.cargandoTiendas = false;
+        this.cdr.detectChanges();
+      }
+    });
+  }
+
+  seleccionarTienda(tienda: { id: string; nombre: string; slug: string }) {
+    this.tiendaSeleccionada = tienda;
+    localStorage.setItem('tiendaSeleccionada', JSON.stringify(tienda));
+    this.errorMsg = '';
+    this.mensajeOk = '';
+    this.cdr.detectChanges();
+  }
+
+  cambiarTienda() {
+    this.tiendaSeleccionada = null;
+    localStorage.removeItem('tiendaSeleccionada');
+    this.errorMsg = '';
+    this.mensajeOk = '';
+    this.cdr.detectChanges();
+  }
+
+  // Formatea cualquier número con puntos de miles (ej: 2500000 -> "2.500.000")
+  formatearPesos(valor: number): string {
+    return Math.round(Number(valor || 0)).toLocaleString('es-CL');
+  }
+
+  // Convierte un texto con puntos a número puro (ej: "2.500.000" -> 2500000)
+  obtenerMontoNumerico(marcaId: string): number {
+    const limpio = String(this.montosInput[marcaId] || '').replace(/\D/g, '');
+    return limpio ? Number(limpio) : 0;
+  }
+
+  // Se ejecuta al escribir en el input: deja solo números y pone puntos en vivo
+  onMontoInput(marcaId: string, event: Event) {
+    const input = event.target as HTMLInputElement;
+    const soloDigitos = input.value.replace(/\D/g, '');
+    if (!soloDigitos) {
+      this.montosInput[marcaId] = '';
+      input.value = '';
+      return;
+    }
+    const formateado = Number(soloDigitos).toLocaleString('es-CL');
+    this.montosInput[marcaId] = formateado;
+    input.value = formateado;
+  }
+
+  // Calcula cuánto falta para la meta de ese día en esa marca
+  calcularFaltanteMarca(m: any): number {
+    const vendido = this.obtenerMontoNumerico(m.marcaId);
+    return Math.max(0, Math.round(Number(m.cuotaSugeridaHoy || 0) - vendido));
+  }
+
+  // Calcula cuánto dinero se superó la meta del día (ej: si meta=2.500.000 y venta=3.000.000 -> 500.000)
+  calcularExcedenteMarca(m: any): number {
+    const vendido = this.obtenerMontoNumerico(m.marcaId);
+    const cuota = Math.round(Number(m.cuotaSugeridaHoy || 0));
+    return vendido > cuota ? vendido - cuota : 0;
   }
 }
